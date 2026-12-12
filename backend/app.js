@@ -386,7 +386,7 @@ app.post('/send-otp', otpLimiter, (req, res) => {
         }
 
         const otp    = crypto.randomInt(100000, 1000000).toString();
-        const expiry = Date.now() + 5 * 60 * 1000;
+        const expiry = Date.now() + 10 * 60 * 1000;
 
         otpStore[email] = { otp, expiry, attempts: 0 };
 
@@ -394,7 +394,7 @@ app.post('/send-otp', otpLimiter, (req, res) => {
             <h2>Mess Tracker Registration</h2>
             <p>Your OTP is:</p>
             <h1 style="color: #4CAF50; letter-spacing: 5px;">${otp}</h1>
-            <p>This OTP will expire in 5 minutes.</p>
+            <p>This OTP will expire in 10 minutes.</p>
         `;
 
         sendEmail(email, "Mess Tracker - OTP Verification", html, (err) => {
@@ -531,7 +531,7 @@ app.post('/forgot-password/send-otp', otpLimiter, (req, res) => {
         }
 
         const otp    = crypto.randomInt(100000, 1000000).toString();
-        const expiry = Date.now() + 5 * 60 * 1000;
+        const expiry = Date.now() + 10 * 60 * 1000;
 
         resetOtpStore[email] = { otp, expiry, attempts: 0 };
 
@@ -539,7 +539,7 @@ app.post('/forgot-password/send-otp', otpLimiter, (req, res) => {
             <h2>Mess Tracker - Password Reset</h2>
             <p>Your OTP to reset your password is:</p>
             <h1 style="color: #4CAF50; letter-spacing: 5px;">${otp}</h1>
-            <p>This OTP will expire in 5 minutes.</p>
+            <p>This OTP will expire in 10 minutes.</p>
             <p>If you did not request this, please ignore this email.</p>
         `;
 
