@@ -151,7 +151,7 @@ function getIST() {
 // Send email via Brevo API
 function sendEmail(to, subject, htmlContent, callback) {
     const data = JSON.stringify({
-        sender: { name: "Mess Tracker", email: "messtrackerapp@gmail.com" },
+        sender: { name: "Mess Tracker", email: "noreply@mymes.online" },
         to: [{ email: to }],
         subject: subject,
         htmlContent: htmlContent
