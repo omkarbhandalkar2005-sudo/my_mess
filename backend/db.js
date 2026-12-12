@@ -2,16 +2,17 @@ require('dotenv').config();
 const mysql = require('mysql2');
 const fs    = require('fs');
 
-// Aiven (and most managed MySQL hosts) require TLS + a non-default port.
-// Set DB_SSL=true in .env to enable it. If you download Aiven's CA
-// certificate, point DB_CA_CERT_PATH at it for full verification;
-// otherwise it falls back to an encrypted-but-unverified connection.
+// TiDB Cloud (and most managed MySQL hosts) require TLS + a non-default port.
+// Set DB_SSL=true in the Render env vars to enable it.
+// If DB_CA_CERT_PATH is set, that CA file is used for verification;
+// otherwise Node's built-in trusted CAs verify the server certificate.
+// Emergency switch: DB_SSL_INSECURE=true turns verification off.
 const useSSL = process.env.DB_SSL === 'true';
 let sslConfig;
 if (useSSL) {
     sslConfig = process.env.DB_CA_CERT_PATH
         ? { ca: fs.readFileSync(process.env.DB_CA_CERT_PATH), rejectUnauthorized: true }
-        : { rejectUnauthorized: false };
+        : { minVersion: 'TLSv1.2', rejectUnauthorized: process.env.DB_SSL_INSECURE !== 'true' };
 }
 
 const db = mysql.createPool({
