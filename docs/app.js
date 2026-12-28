@@ -1024,9 +1024,10 @@ function loadTodaysMeals() {
                 actionHtml = `
                     <div class="meal-status rejected">❌ Request rejected</div>
                     ${extrasHtml}
-                    <button class="btn btn-primary" onclick="bookMeal('${m.label}')">Request Again</button>`;
+                    <button class="btn btn-primary" onclick="bookMeal('${m.label}')">Request Again</button>
+                    <button class="btn btn-primary" style="margin-top:0.5rem;" onclick="bookMeal('${m.label}', 1)">Book Tiffin without rice</button>`;
             } else {
-                actionHtml = `${extrasHtml}<button class="btn btn-primary" onclick="bookMeal('${m.label}')">Book Tiffin</button>`;
+                actionHtml = `${extrasHtml}<button class="btn btn-primary" onclick="bookMeal('${m.label}')">Book Tiffin</button><button class="btn btn-primary" style="margin-top:0.5rem;" onclick="bookMeal('${m.label}', 1)">Book Tiffin without rice</button>`;
             }
 
             const menuHtml = hasNonVeg
@@ -1061,7 +1062,7 @@ function loadTodaysMeals() {
     });
 }
 
-function bookMeal(mealType) {
+function bookMeal(mealType, withoutRice = 0) {
     const id  = localStorage.getItem("customer_id");
     const key = mealType.toLowerCase();
 
@@ -1082,7 +1083,8 @@ function bookMeal(mealType) {
             meal_type: mealType,
             selected_food_type: selectedFoodType,
             extra_roti: extraRoti,
-            extra_bhakari: extraBhakari
+            extra_bhakari: extraBhakari,
+            without_rice: withoutRice ? 1 : 0
         })
     })
     .then(res => res.json())
@@ -1157,7 +1159,7 @@ function loadBookings() {
 
             return `<tr>
                 <td>${escapeHtml(b.name)} (#${b.customer_id})</td>
-                <td>${escapeHtml(b.selected_food_type || "—")}</td>
+                <td>${escapeHtml(b.selected_food_type || "—")}${Number(b.without_rice) === 1 ? '<strong> - Without rice</strong>' : ''}</td>
                 <td>${b.extra_roti || 0}</td>
                 <td>${b.extra_bhakari || 0}</td>
                 <td style="color:${statusColor}; text-transform:capitalize;">${b.status}</td>
