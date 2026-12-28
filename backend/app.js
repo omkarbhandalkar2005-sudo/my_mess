@@ -125,6 +125,7 @@ function requireOwner(source, field) {
 }
 
 const TIFFIN_PRICE  = 70;
+const NO_RICE_TIFFIN_PRICE = 60;
 const FAST_PRICE    = 50;
 const CHAPATI_PRICE       = 10;   // chapati taken WITH a tiffin
 const CHAPATI_ALONE_PRICE = 15;   // chapati taken WITHOUT a tiffin (quantity = 0 that day)
@@ -246,13 +247,14 @@ function pushToAllCustomers(payload) {
 }
 
 // Naya booking aaya → admin ko batao (customer ka naam DB se nikalke)
-function notifyAdminsNewBooking(customerId, mealType, foodType) {
+function notifyAdminsNewBooking(customerId, mealType, foodType, withoutRice = 0) {
     if (!pushEnabled) return;
+    const riceNote = Number(withoutRice) === 1 ? " - Without rice" : "";
     db.query("SELECT name FROM customers WHERE id = ?", [customerId], (err, rows) => {
         const name = (!err && rows.length > 0) ? rows[0].name : "A customer";
         pushToAdmins({
             title: "🍱 New booking request",
-            body:  `${name} booked ${mealType} (${foodType})`,
+            body:  `${name} booked ${mealType} (${foodType}${riceNote})`,
             url:   "/home.html"
         });
     });
@@ -301,7 +303,7 @@ app.post('/cron/bill-reminders', (req, res) => {
     // Har customer ke har mahine ka bill (Bill Summary jaisa hi)
     const monthlySql = `SELECT customer_id, YEAR(date) AS y, MONTH(date) AS m,
                                SUM(CASE WHEN type = 'Fast' THEN quantity ELSE 0 END) AS fastTiffin,
-                               SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin,
+                               SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin, SUM(CASE WHEN type != 'Fast' AND without_rice = 1 THEN quantity ELSE 0 END) AS noRiceTiffin,
                                SUM(CASE WHEN quantity > 0 THEN extra_roti ELSE 0 END) AS chapatiWithTiffin,
                                SUM(CASE WHEN quantity = 0 THEN extra_roti ELSE 0 END) AS chapatiAlone,
                                SUM(CASE WHEN quantity > 0 THEN extra_bhakari ELSE 0 END) AS bhakariWithTiffin,
@@ -932,7 +934,7 @@ function buildMonthlyLedger(monthlyRows, totalPaidPool) {
         const totalTiffin  = Number(row.fastTiffin || 0) + Number(row.regularTiffin || 0);
         const totalChapati = Number(row.chapatiWithTiffin || 0) + Number(row.chapatiAlone || 0);
         const totalAmount =
-            (row.regularTiffin     || 0) * TIFFIN_PRICE        +
+            (row.regularTiffin     || 0) * TIFFIN_PRICE - (row.noRiceTiffin || 0) * (TIFFIN_PRICE - NO_RICE_TIFFIN_PRICE) +
             (row.fastTiffin        || 0) * FAST_PRICE          +
             (row.chapatiWithTiffin || 0) * CHAPATI_PRICE       +
             (row.chapatiAlone      || 0) * CHAPATI_ALONE_PRICE +
@@ -968,7 +970,7 @@ app.get('/final-bill/:id', requireOwner('params', 'id'), (req, res) => {
     if (!hasFilter) {
         const tiffinSql = `SELECT
                                   SUM(CASE WHEN type = 'Fast' THEN quantity ELSE 0 END) AS fastTiffin,
-                                  SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin,
+                                  SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin, SUM(CASE WHEN type != 'Fast' AND without_rice = 1 THEN quantity ELSE 0 END) AS noRiceTiffin,
                                   SUM(CASE WHEN quantity > 0 THEN extra_roti ELSE 0 END) AS chapatiWithTiffin,
                                   SUM(CASE WHEN quantity = 0 THEN extra_roti ELSE 0 END) AS chapatiAlone,
                                   SUM(CASE WHEN quantity > 0 THEN extra_bhakari ELSE 0 END) AS bhakariWithTiffin,
@@ -994,7 +996,7 @@ app.get('/final-bill/:id', requireOwner('params', 'id'), (req, res) => {
                 const totalChapati = Number(t.chapatiWithTiffin || 0) + Number(t.chapatiAlone || 0);
 
                 const totalAmount =
-                    (t.regularTiffin     || 0) * TIFFIN_PRICE        +
+                    (t.regularTiffin     || 0) * TIFFIN_PRICE - (t.noRiceTiffin || 0) * (TIFFIN_PRICE - NO_RICE_TIFFIN_PRICE) +
                     (t.fastTiffin        || 0) * FAST_PRICE          +
                     (t.chapatiWithTiffin || 0) * CHAPATI_PRICE       +
                     (t.chapatiAlone      || 0) * CHAPATI_ALONE_PRICE +
@@ -1024,7 +1026,7 @@ app.get('/final-bill/:id', requireOwner('params', 'id'), (req, res) => {
     // just the requested month's paid/pending from that walk.
     const monthlyTiffinSql = `SELECT YEAR(date) AS y, MONTH(date) AS m,
                                       SUM(CASE WHEN type = 'Fast' THEN quantity ELSE 0 END) AS fastTiffin,
-                                      SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin,
+                                      SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin, SUM(CASE WHEN type != 'Fast' AND without_rice = 1 THEN quantity ELSE 0 END) AS noRiceTiffin,
                                       SUM(CASE WHEN quantity > 0 THEN extra_roti ELSE 0 END) AS chapatiWithTiffin,
                                       SUM(CASE WHEN quantity = 0 THEN extra_roti ELSE 0 END) AS chapatiAlone,
                                       SUM(CASE WHEN quantity > 0 THEN extra_bhakari ELSE 0 END) AS bhakariWithTiffin,
@@ -1078,7 +1080,7 @@ app.get('/api/monthly-summary', requireAdmin, (req, res) => {
     if (!hasFilter) {
         const tiffinSql = `SELECT customer_id,
                                   SUM(CASE WHEN type = 'Fast' THEN quantity ELSE 0 END) AS fastTiffin,
-                                  SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin,
+                                  SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin, SUM(CASE WHEN type != 'Fast' AND without_rice = 1 THEN quantity ELSE 0 END) AS noRiceTiffin,
                                   SUM(CASE WHEN quantity > 0 THEN extra_roti ELSE 0 END) AS chapatiWithTiffin,
                                   SUM(CASE WHEN quantity = 0 THEN extra_roti ELSE 0 END) AS chapatiAlone,
                                   SUM(CASE WHEN quantity > 0 THEN extra_bhakari ELSE 0 END) AS bhakariWithTiffin,
@@ -1120,7 +1122,7 @@ app.get('/api/monthly-summary', requireAdmin, (req, res) => {
                             const totalTiffin = Number(t.fastTiffin || 0) + Number(t.regularTiffin || 0);
 
                             const totalAmount =
-                                (t.regularTiffin     || 0) * TIFFIN_PRICE        +
+                                (t.regularTiffin     || 0) * TIFFIN_PRICE - (t.noRiceTiffin || 0) * (TIFFIN_PRICE - NO_RICE_TIFFIN_PRICE) +
                                 (t.fastTiffin        || 0) * FAST_PRICE          +
                                 (t.chapatiWithTiffin || 0) * CHAPATI_PRICE       +
                                 (t.chapatiAlone      || 0) * CHAPATI_ALONE_PRICE +
@@ -1148,7 +1150,7 @@ app.get('/api/monthly-summary', requireAdmin, (req, res) => {
     // requested month's paid/pending.
     const monthlyTiffinSql = `SELECT customer_id, YEAR(date) AS y, MONTH(date) AS m,
                                       SUM(CASE WHEN type = 'Fast' THEN quantity ELSE 0 END) AS fastTiffin,
-                                      SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin,
+                                      SUM(CASE WHEN type != 'Fast' THEN quantity ELSE 0 END) AS regularTiffin, SUM(CASE WHEN type != 'Fast' AND without_rice = 1 THEN quantity ELSE 0 END) AS noRiceTiffin,
                                       SUM(CASE WHEN quantity > 0 THEN extra_roti ELSE 0 END) AS chapatiWithTiffin,
                                       SUM(CASE WHEN quantity = 0 THEN extra_roti ELSE 0 END) AS chapatiAlone,
                                       SUM(CASE WHEN quantity > 0 THEN extra_bhakari ELSE 0 END) AS bhakariWithTiffin,
@@ -1333,6 +1335,7 @@ app.post('/bookings', requireOwner('body', 'customer_id'), (req, res) => {
     // Extras: negative ya galat value aaye toh 0 maan lo
     const extraRoti    = Math.max(0, parseInt(req.body.extra_roti, 10)    || 0);
     const extraBhakari = Math.max(0, parseInt(req.body.extra_bhakari, 10) || 0);
+    const withoutRice  = Number(req.body.without_rice) === 1 ? 1 : 0;
 
     if (!["Veg", "Non-Veg"].includes(foodType)) {
         return res.status(400).json({ message: "Invalid food type" });
@@ -1358,15 +1361,15 @@ app.post('/bookings', requireOwner('body', 'customer_id'), (req, res) => {
 
                 // Purani rejected booking thi, use pending pe reset kar do (rebook)
                 db.query(
-                    "UPDATE bookings SET status = 'pending', selected_food_type = ?, extra_roti = ?, extra_bhakari = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?",
-                    [foodType, extraRoti, extraBhakari, existing.id],
+                    "UPDATE bookings SET status = 'pending', selected_food_type = ?, extra_roti = ?, extra_bhakari = ?, without_rice = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    [foodType, extraRoti, extraBhakari, withoutRice, existing.id],
                     (err) => {
                         if (err) {
                             console.error(err);
                             return res.status(500).json({ message: "Error creating booking" });
                         }
                         res.status(200).json({ message: "Booking request sent ✅" });
-                        notifyAdminsNewBooking(customer_id, meal_type, foodType);
+                        notifyAdminsNewBooking(customer_id, meal_type, foodType, withoutRice);
                         return;
                     }
                 );
@@ -1374,15 +1377,15 @@ app.post('/bookings', requireOwner('body', 'customer_id'), (req, res) => {
             }
 
             db.query(
-                "INSERT INTO bookings (customer_id, booking_date, meal_type, status, selected_food_type, extra_roti, extra_bhakari) VALUES (?, ?, ?, 'pending', ?, ?, ?)",
-                [customer_id, date, meal_type, foodType, extraRoti, extraBhakari],
+                "INSERT INTO bookings (customer_id, booking_date, meal_type, status, selected_food_type, extra_roti, extra_bhakari, without_rice) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)",
+                [customer_id, date, meal_type, foodType, extraRoti, extraBhakari, withoutRice],
                 (err) => {
                     if (err) {
                         console.error(err);
                         return res.status(500).json({ message: "Error creating booking" });
                     }
                     res.status(201).json({ message: "Booking request sent ✅" });
-                    notifyAdminsNewBooking(customer_id, meal_type, foodType);
+                    notifyAdminsNewBooking(customer_id, meal_type, foodType, withoutRice);
                     return;
                 }
             );
@@ -1394,7 +1397,7 @@ app.post('/bookings', requireOwner('body', 'customer_id'), (req, res) => {
 app.get('/admin/bookings/today', requireAdmin, (req, res) => {
     const { date } = getIST();
 
-    const sql = `SELECT b.id, b.customer_id, c.name, b.meal_type, b.selected_food_type, b.extra_roti, b.extra_bhakari, b.status, b.created_at
+    const sql = `SELECT b.id, b.customer_id, c.name, b.meal_type, b.selected_food_type, b.extra_roti, b.extra_bhakari, b.without_rice, b.status, b.created_at
                  FROM bookings b
                  JOIN customers c ON c.id = b.customer_id
                  WHERE b.booking_date = ?
@@ -1436,10 +1439,10 @@ app.post('/admin/bookings/:id/approve', requireAdmin, (req, res) => {
             }
 
             // Billing mein bhi add kar do (existing tiffin table use karke)
-            const tiffinSql = `INSERT INTO tiffin (customer_id, date, type, quantity, extra_roti, extra_bhakari)
-                               VALUES (?, ?, ?, 1, ?, ?)`;
+            const tiffinSql = `INSERT INTO tiffin (customer_id, date, type, quantity, extra_roti, extra_bhakari, without_rice)
+                               VALUES (?, ?, ?, 1, ?, ?, ?)`;
 
-            db.query(tiffinSql, [booking.customer_id, booking.booking_date, booking.selected_food_type, booking.extra_roti, booking.extra_bhakari], (err) => {
+            db.query(tiffinSql, [booking.customer_id, booking.booking_date, booking.selected_food_type, booking.extra_roti, booking.extra_bhakari, booking.without_rice], (err) => {
                 if (err) {
                     console.error(err);
                     return res.status(500).json({ message: "Booking approved, but billing failed" });
@@ -1447,7 +1450,7 @@ app.post('/admin/bookings/:id/approve', requireAdmin, (req, res) => {
                 res.status(200).json({ message: "Booking approved and added to bill ✅" });
                 pushToCustomer(booking.customer_id, {
                     title: "✅ Booking approved",
-                    body:  `Your ${booking.meal_type} tiffin (${booking.selected_food_type}) has been approved`,
+                    body:  `Your ${booking.meal_type} tiffin (${booking.selected_food_type}${Number(booking.without_rice) === 1 ? " - Without rice" : ""}) has been approved`,
                     url:   "/home.html"
                 });
                 return;
